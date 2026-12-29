@@ -4,6 +4,11 @@ name: package
 
 on:
   workflow_dispatch:
+    inputs:
+      run_seed:
+        description: "Also rebuild data-seed and launchd artifacts"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,24 +39,29 @@ jobs:
           git clone --filter=blob:none https://github.com/UniXNU/UniXNU.git UniXNU
           git -C UniXNU checkout "$commit"
           git -C UniXNU submodule update --init --recursive --depth 1
-      - name: GopFramebuffer
+      - name: Submodule and UniXNU patches
         run: |
           set -euo pipefail
-          for patch in device/patches/gopframebuffer/*.patch; do
-            git -C UniXNU/drivers/GopFramebuffer apply --check "$GITHUB_WORKSPACE/$patch"
-            git -C UniXNU/drivers/GopFramebuffer apply "$GITHUB_WORKSPACE/$patch"
+          git -C UniXNU/drivers/AppleKeyStoreState fetch --unshallow origin || git -C UniXNU/drivers/AppleKeyStoreState fetch origin
+          git -C UniXNU/drivers/AppleKeyStoreState checkout 2051df32
+          for n in GopFramebuffer ArmCpu ArmDTPlatform AppleKeyStoreState; do
+            git -C "UniXNU/drivers/$n" apply --check "$GITHUB_WORKSPACE/device/patches/submodules/$n.patch"
+            git -C "UniXNU/drivers/$n" apply "$GITHUB_WORKSPACE/device/patches/submodules/$n.patch"
+            echo "applied submodules/$n.patch"
+            git -C "UniXNU/drivers/$n" diff --stat
+          done
+          for patch in device/patches/adreno740/*.patch; do
+            git -C UniXNU/drivers/Adreno740 apply --check "$GITHUB_WORKSPACE/$patch"
+            git -C UniXNU/drivers/Adreno740 apply "$GITHUB_WORKSPACE/$patch"
             echo "applied $patch"
           done
-          git -C UniXNU/drivers/GopFramebuffer diff --stat
-      - name: ArmCpu
-        run: |
-          set -euo pipefail
-          for patch in device/patches/armcpu/*.patch; do
-            git -C UniXNU/drivers/ArmCpu apply --check "$GITHUB_WORKSPACE/$patch"
-            git -C UniXNU/drivers/ArmCpu apply "$GITHUB_WORKSPACE/$patch"
-            echo "applied $patch"
+          git -C UniXNU/drivers/Adreno740 diff --stat
+          for patch in usb-power-and-user-ports.patch memory-9gib.patch mesa-upper-bound.patch; do
+            git -C UniXNU apply --check "$GITHUB_WORKSPACE/device/patches/unixnu/$patch"
+            git -C UniXNU apply "$GITHUB_WORKSPACE/device/patches/unixnu/$patch"
+            echo "applied unixnu/$patch"
           done
-          git -C UniXNU/drivers/ArmCpu diff --stat
+          git -C UniXNU diff --stat
       - name: tools
         run: |
           set -euo pipefail
@@ -100,7 +110,6 @@ jobs:
         run: |
           set -euo pipefail
           glslangValidator --version
-          git apply ../device/patches/unixnu/mesa-upper-bound.patch
           python3 - <<'PY'
           import hashlib, importlib.util, json, subprocess, sys, tarfile, tempfile, urllib.request
           from pathlib import Path
@@ -499,6 +508,7 @@ jobs:
           path: UniXNU/out/tb321fu/*/*/logs/
 
   seed:
+    if: ${{ inputs.run_seed }}
     runs-on: macos-26
     timeout-minutes: 120
     steps:
