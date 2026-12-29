@@ -396,8 +396,15 @@ jobs:
           work.mkdir()
           addon, device = out / 'boot-shims.bin', Path(sys.argv[2]).resolve().parents[1]
           shims, logs = runtime.build_boot_shims(work), ('logstream', device / 'package/logstream')
-          runtime.script('addon-add-dir.py', shims, addon, 'Library/LaunchDaemons', device / 'package/LaunchDaemons',
-                         *logs)
+          stream, awake = 'org.unixnu.tb321fu.logstream.plist', 'org.unixnu.tb321fu.awake.plist'
+          def daemons(name, modes):
+              folder = work / name
+              folder.mkdir()
+              for plist, mode in modes.items():
+                  (folder / plist).write_bytes((device / 'package/LaunchDaemons' / plist).read_bytes())
+                  (folder / plist).chmod(mode)
+              return ('Library/LaunchDaemons', folder, *logs)
+          runtime.script('addon-add-dir.py', shims, addon, *daemons('daemons-base', {stream: 0o644, awake: 0o644}))
           shim = work / 'boot-shims/bootshim/apfs_boot_util'
           cdhash = runtime.verified_cdhash(shim)
           computed = check.cdhash(shim.read_bytes())
@@ -412,14 +419,6 @@ jobs:
               raise SystemExit(f'the payload check refuses the shim: {failures}')
           if check.trust_entries(trust).get(bytes.fromhex(metal['cdhash'])) != check.SHA256:
               raise SystemExit(f'the trust cache holds no SHA-256 entry for the Metal bundle CDHash {metal["cdhash"]}')
-          stream, awake = 'org.unixnu.tb321fu.logstream.plist', 'org.unixnu.tb321fu.awake.plist'
-          def daemons(name, modes):
-              folder = work / name
-              folder.mkdir()
-              for plist, mode in modes.items():
-                  (folder / plist).write_bytes((device / 'package/LaunchDaemons' / plist).read_bytes())
-                  (folder / plist).chmod(mode)
-              return ('Library/LaunchDaemons', folder, *logs)
           for why, text, pairs in (('without the plist', 'with the log stream job', logs),
                                    ('with the plist at mode 755', f'{stream} has mode 755',
                                     daemons('daemons-755', {stream: 0o755, awake: 0o644})),
