@@ -397,6 +397,7 @@ jobs:
           addon, device = out / 'boot-shims.bin', Path(sys.argv[2]).resolve().parents[1]
           shims, logs = runtime.build_boot_shims(work), ('logstream', device / 'package/logstream')
           stream, awake = 'org.unixnu.tb321fu.logstream.plist', 'org.unixnu.tb321fu.awake.plist'
+          growdata, webcam = 'org.unixnu.tb321fu.growdata.plist', 'org.unixnu.tb321fu.webcam.plist'
           def daemons(name, modes):
               folder = work / name
               folder.mkdir()
@@ -404,7 +405,8 @@ jobs:
                   (folder / plist).write_bytes((device / 'package/LaunchDaemons' / plist).read_bytes())
                   (folder / plist).chmod(mode)
               return ('Library/LaunchDaemons', folder, *logs)
-          runtime.script('addon-add-dir.py', shims, addon, *daemons('daemons-base', {stream: 0o644, awake: 0o644}))
+          runtime.script('addon-add-dir.py', shims, addon,
+                         *daemons('daemons-base', {stream: 0o644, awake: 0o644, growdata: 0o644, webcam: 0o644}))
           shim = work / 'boot-shims/bootshim/apfs_boot_util'
           cdhash = runtime.verified_cdhash(shim)
           computed = check.cdhash(shim.read_bytes())
@@ -421,11 +423,11 @@ jobs:
               raise SystemExit(f'the trust cache holds no SHA-256 entry for the Metal bundle CDHash {metal["cdhash"]}')
           for why, text, pairs in (('without the plist', 'with the log stream job', logs),
                                    ('with the plist at mode 755', f'{stream} has mode 755',
-                                    daemons('daemons-755', {stream: 0o755, awake: 0o644})),
+                                    daemons('daemons-755', {stream: 0o755, awake: 0o644, growdata: 0o644, webcam: 0o644})),
                                    ('without the awake plist', 'and the awake job',
                                     daemons('daemons-stream', {stream: 0o644})),
                                    ('with the awake plist at mode 755', f'{awake} has mode 755',
-                                    daemons('daemons-awake-755', {stream: 0o644, awake: 0o755}))):
+                                    daemons('daemons-awake-755', {stream: 0o644, awake: 0o755, growdata: 0o644, webcam: 0o644}))):
               runtime.script('addon-add-dir.py', shims, work / 'red.bin', *pairs)
               red = check.shim_failures((work / 'red.bin').read_bytes(), trust, True, awake=True)[0]
               if not any(text in line for line in red):
