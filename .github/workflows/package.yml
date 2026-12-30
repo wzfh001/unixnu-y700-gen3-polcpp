@@ -509,6 +509,17 @@ jobs:
           out.write_bytes(data)
           print(f'staged touch firmware: {len(data)} bytes, sha256 {digest}')
           PY
+          python3 - <<'PY'
+          import pathlib
+          patch = pathlib.Path('../device/patches/xnu-12377/tb321fu-strip-dev-sanitizers.patch')
+          text = patch.read_text()
+          old = '+#  KERNEL_DEV =     [ KERNEL_BASE development mach_assert config_xnupost config_proc_resource_limits config_ext_paniclog ]'
+          new = '+#  KERNEL_DEV =     [ KERNEL_BASE development mach_assert config_proc_resource_limits config_ext_paniclog ]'
+          if old not in text:
+              raise SystemExit('expected KERNEL_DEV line not found in tb321fu-strip-dev-sanitizers.patch')
+          patch.write_text(text.replace(old, new, 1))
+          print('stripped config_xnupost from KERNEL_DEV to fit __PRELINK_TEXT')
+          PY
           ./unixnu build kernel -D ../device --os "$OS_PROFILE"
           work=$(./unixnu status --json -D ../device --os "$OS_PROFILE" | python3 -c 'import json, sys; print(json.load(sys.stdin)["output"])')
           mkdir -p ../out/kernel
