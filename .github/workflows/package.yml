@@ -490,8 +490,25 @@ jobs:
         working-directory: UniXNU
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          NOVATEK_FW_XZ_1: ${{ secrets.NOVATEK_FW_XZ_1 }}
+          NOVATEK_FW_XZ_2: ${{ secrets.NOVATEK_FW_XZ_2 }}
+          NOVATEK_FW_XZ_3: ${{ secrets.NOVATEK_FW_XZ_3 }}
         run: |
           set -euo pipefail
+          python3 ../device/scripts/stage-tb321fu-sensor-reg.py
+          python3 - <<'PY'
+          import base64, hashlib, lzma, os, pathlib
+          raw = os.environ['NOVATEK_FW_XZ_1'] + os.environ['NOVATEK_FW_XZ_2'] + os.environ['NOVATEK_FW_XZ_3']
+          data = lzma.decompress(base64.b64decode(raw))
+          digest = hashlib.sha256(data).hexdigest()
+          want = 'd668c0cdc69dccb007db8eab4a70ff003fb0e400284760731edd5b737203f5d5'
+          if len(data) != 196608 or digest != want:
+              raise SystemExit(f'touch firmware mismatch: {len(data)} bytes, sha256 {digest}')
+          out = pathlib.Path('../device/.cache/firmware/novatek/novatek_ts_csot_fw.bin')
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes(data)
+          print(f'staged touch firmware: {len(data)} bytes, sha256 {digest}')
+          PY
           ./unixnu build kernel -D ../device --os "$OS_PROFILE"
           work=$(./unixnu status --json -D ../device --os "$OS_PROFILE" | python3 -c 'import json, sys; print(json.load(sys.stdin)["output"])')
           mkdir -p ../out/kernel
