@@ -519,6 +519,12 @@ jobs:
               raise SystemExit('expected KERNEL_DEV line not found in tb321fu-strip-dev-sanitizers.patch')
           patch.write_text(text.replace(old, new, 1))
           print('stripped config_xnupost from KERNEL_DEV to fit __PRELINK_TEXT')
+          extras = pathlib.Path('../device/package/power/Tb321fuExtras.c')
+          with extras.open('a') as fh:
+              fh.write('\n/* Stubs for DEVELOPMENT sysctl_panic_test when config_xnupost is stripped. */\n')
+              fh.write('void stack_overflow_panic_test(void) {}\n')
+              fh.write('void xnu_vs_xnu_panic_test(void) {}\n')
+          print('appended xnupost panic test stubs to Tb321fuExtras.c')
           PY
           ./unixnu build kernel -D ../device --os "$OS_PROFILE"
           work=$(./unixnu status --json -D ../device --os "$OS_PROFILE" | python3 -c 'import json, sys; print(json.load(sys.stdin)["output"])')
