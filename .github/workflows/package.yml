@@ -9,6 +9,10 @@ on:
         description: "Also rebuild data-seed and launchd artifacts"
         type: boolean
         default: false
+      skip_metal:
+        description: "Skip Mesa, Metal bundle and trust cache steps"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -88,7 +92,20 @@ jobs:
           ./unixnu defconfig tb321fu_macos_defconfig -D ../device --os "$OS_PROFILE"
           ./unixnu fetch -D ../device --os "$OS_PROFILE"
           ./unixnu fetch ShengUfsPort -D ../device --os "$OS_PROFILE"
+      - name: Ath12kWifi sources
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5; do
+            if bash device/drivers/Ath12kWifi/tools/fetch-sources.sh; then
+              exit 0
+            fi
+            echo "Ath12kWifi fetch attempt $attempt failed, cleaning partial deps and retrying..."
+            rm -rf device/drivers/Ath12kWifi/deps/linux device/drivers/Ath12kWifi/deps/freebsd
+            sleep 5
+          done
+          exit 1
       - name: NativeMetal
+        if: ${{ !inputs.skip_metal }}
         run: |
           set -euo pipefail
           pin() {
@@ -104,6 +121,7 @@ jobs:
           done
           git -C NativeMetal diff --stat
       - name: Mesa
+        if: ${{ !inputs.skip_metal }}
         working-directory: UniXNU
         env:
           MAKEFLAGS: -j4
@@ -160,6 +178,7 @@ jobs:
               print(f'{name}: {path.stat().st_size} bytes, sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}')
           PY
       - name: Metal bundle
+        if: ${{ !inputs.skip_metal }}
         run: |
           set -euo pipefail
           rust='import sys, tomllib; value = tomllib.load(open("device/upstream.toml", "rb"))["rust"][sys.argv[1]]'
@@ -334,6 +353,7 @@ jobs:
           print(json.dumps(report, indent=2))
           PY
       - name: trust cache
+        if: ${{ !inputs.skip_metal }}
         working-directory: UniXNU
         run: |
           set -euo pipefail
@@ -453,6 +473,7 @@ jobs:
             metal-bundle.tar.age metal-bundle.json.age > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !inputs.skip_metal }}
         with:
           name: trustcache
           retention-days: 3
